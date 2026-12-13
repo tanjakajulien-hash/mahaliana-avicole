@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f7eac2"/><stop offset="1" stop-color="#ffce86"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#fff3d6"/><stop offset=".44" stop-color="#fff3d6" stop-opacity="0"/></linearGradient>
+<g id="tree"><path fill="#234d39" d="M0 0Q-33 -12 0 -116Q33 -8 0 0"/><path fill="#407053" d="M0 -116Q-32 -15 0 -4"/></g>
+<g id="house">
+<path fill="#f5dba0" d="M0 0v-64l32-39 33 39V0"/>
+<path fill="#d8915a" d="M65 0v-64h92V0"/>
+<path fill="#b44e32" d="M32-103h93l43 47H65z"/>
+<path fill="none" stroke="#73382a" stroke-width="7" d="M-9-55l41-48 35 47h101"/>
+<path fill="#3a4432" d="M22 0v-34h20V0M25-55v-17h13v17M82-39h17v23H82M122-39h17v23h-17"/>
+</g></defs>
+<path fill="url(#sky)" d="M0 0h800v320H0z"/>
+<circle cx="529" cy="103" r="70" fill="#fff9d8"/>
+<path stroke="#8c7243" fill="none" stroke-width="3" d="M377 66q9-2 15 6 4-9 13-10m8-16q9-2 15 6 4-9 13-10m-3 41q7-2 12 5 2-7 9-8"/>
+<path fill="#c3c691" d="M0 172Q132 69 251 126T452 129Q550 76 629 114T800 58V320H0"/>
+<path fill="#849f71" d="M0 187Q143 123 271 172T537 153T800 102V320H0"/>
+<path fill="#587f52" d="M0 181Q164 125 337 202Q571 147 800 158V320H0"/>
+<use href="#tree" transform="translate(714 203) scale(1.25)"/><use href="#tree" transform="translate(749 208) scale(1.65)"/>
+<use href="#house" transform="translate(466 203) scale(.55)"/><use href="#house" transform="translate(557 203) scale(.88)"/>
+<use href="#tree" transform="translate(548 211) scale(.8)"/><use href="#tree" transform="translate(448 205) scale(.6)"/>
+<path fill="#d9bb5b" d="M0 222Q238 183 390 211Q622 184 800 206V320H0"/>
+<path fill="#91aa51" d="M0 185Q250 170 637 320H0"/>
+<path fill="#5d883d" d="M0 205Q237 178 528 320H0"/>
+<path fill="#326442" d="M0 235Q243 192 418 320H0M800 207Q618 220 486 320H800"/>
+<path fill="none" stroke="#89a44d" stroke-width="12" d="M800 230Q631 247 556 330M811 261Q711 266 639 330M810 298L732 330"/>
+<path fill="#f7d986" d="M593 203Q371 225 636 254Q742 272 700 320H561Q685 287 535 261Q374 222 593 203"/>
+<path fill="#214e38" d="M0 280Q179 223 362 320H0M800 279Q743 279 678 320H800"/>
+<path fill="url(#fade)" d="M0 0h800v320H0z"/>
+</svg>
