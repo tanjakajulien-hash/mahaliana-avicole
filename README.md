@@ -1,11 +1,52 @@
-# Mahaliana Avicole • Version simple 4.1
+# Mahaliana Avicole 5.0 • Synchroniser mon ordinateur et mon téléphone
 
-## Mettre à jour une installation existante
+Le salaire reste une dépense manuelle. L’agenda et les calculs de la version 4.1 sont conservés. Le premier appareil doit être celui qui contient les données de référence.
 
-1. Depuis chaque appareil, ouvrez Accueil → Transfert → Exporter ma ferme. Conservez les fichiers JSON hors du dépôt. Si les appareils ont des données différentes, sauvegardez les deux séparément.
-2. Décompressez la mise à jour. Sur GitHub, ouvrez le dépôt existant, onglet Code, sur la branche publiée. Utilisez Add file → Upload files. Déposez app.js, sw.js et README.md ensemble, directement à côté de index.html. Ne supprimez aucun autre fichier. Validez avec Commit changes sur la même branche.
-3. Attendez la publication puis ouvrez l’adresse habituelle avec Internet. Refermez et relancez l’application sur chaque appareil. Vérifiez la mention « Version simple 4.1 » sous l’illustration. Si nécessaire, rechargez une deuxième fois. Gardez le même navigateur, le même profil et la même adresse. N’effacez pas les données du site.
-4. Contrôlez vos lots et vos montants. Si la liste est vide, vérifiez d’abord le profil et l’adresse, puis utilisez Transfert → Importer ma ferme avec le bon fichier si nécessaire. Les anciennes prévisions ne participent plus aux prix. Vérifiez le nombre de poulets à vendre pour chaque lot mixte.
+## 1. Garder les données et mettre à jour GitHub
+
+1. Sur l’ordinateur, ouvrez [Mahaliana](https://tanjakajulien-hash.github.io/mahaliana-avicole/). Cliquez sur **Transfert → Exporter ma ferme**. Gardez ce fichier JSON privé. Faites de même sur le téléphone si vous y avez d’autres saisies. Ne désinstallez rien et ne videz pas le stockage.
+2. Décompressez la mise à jour. Ouvrez [le dépôt](https://github.com/tanjakajulien-hash/mahaliana-avicole). Dans **Code → Add file → Upload files**, déposez les trois fichiers app.js, sw.js et README.md au même niveau que index.html. Validez sur la branche publiée avec **Commit changes**. Ne déposez jamais vos fichiers JSON de ferme, comptes, mots de passe ou clés privées sur GitHub.
+3. Après publication, ouvrez l’application habituelle en ligne, refermez-la puis rouvrez-la. Vérifiez **Version 5.0** sur les deux appareils. Depuis la 4.1, vous pouvez utiliser Réglages → Vérifier les mises à jour. Gardez le même profil de navigateur et la même adresse.
+4. Vérifiez les lots sur l’ordinateur. Ne choisissez pas une ferme vide si vos données sont sur un autre appareil. Jusqu’à la connexion, les deux appareils fonctionnent indépendamment.
+
+## 2. Créer un projet Firebase sur l’ordinateur
+
+1. Ouvrez [Firebase Console](https://console.firebase.google.com/) avec votre compte Google. Créez un projet **dédié uniquement à Mahaliana**. Restez sur Spark, sans activer de compte de facturation. Google Analytics n’est pas nécessaire.
+2. Ouvrez **Authentication → Commencer → Mode de connexion**. Activez **Adresse e-mail / Mot de passe**, puis enregistrez. Dans **Utilisateurs → Ajouter un utilisateur**, créez un seul utilisateur avec votre adresse et un mot de passe dédié. Ce mot de passe est celui de la ferme. Gardez-le privé.
+3. Dans **Firestore Database → Créer une base de données**, sélectionnez Standard, la base (default), une région adaptée et **mode production**. Ne choisissez pas le mode test. Le refus de lecture initial est normal.
+4. Dans la vue d’ensemble du projet, ajoutez une application Web avec le bouton **</>**. Nommez-la Mahaliana. Laissez Firebase Hosting désactivé puisque GitHub Pages héberge déjà le site.
+5. Dans les instructions du SDK, copiez le bloc qui commence par **const firebaseConfig = {** et se termine par **};**. Vous pouvez le retrouver dans Paramètres du projet → Général → Vos applications → Configuration. Il ne faut pas télécharger de clé de compte de service.
+
+## 3. Activer la copie en ligne sur l’ordinateur
+
+1. Dans Mahaliana, cliquez sur **Activer la synchronisation**. Collez le bloc Web, puis **Enregistrer**. Saisissez l’adresse et le mot de passe de l’utilisateur créé en étape 2. Une fois connecté, cliquez sur le bandeau en haut si le menu est fermé.
+2. Si **Vérifier les règles Firestore** apparaît, c’est attendu au premier passage. Cliquez sur **Règles Firestore → Copier**. L’application prépare les règles avec l’identifiant de votre utilisateur.
+3. Dans le projet Firebase dédié, ouvrez **Firestore Database → Règles**. Remplacez tout le texte de l’éditeur par les règles copiées. Cliquez sur **Publier**. Ces règles réservent l’accès au document à votre compte. Ne les appliquez pas à un projet déjà utilisé par ailleurs.
+4. Revenez dans Mahaliana et rechargez la page. Si besoin, attendez la prise en compte des règles puis réessayez. Cliquez sur **Choisir la première copie**. Vérifiez les nombres de lots et d’opérations. Sur l’appareil de référence, choisissez **Envoyer ma ferme en ligne** puis confirmez.
+5. Attendez **Synchronisé**. Cliquez dessus puis sur **Code du deuxième appareil → Copier**. Envoyez ce petit texte à votre téléphone par un canal personnel. Il contient uniquement la configuration Web, aucune donnée de la ferme et aucun mot de passe.
+
+## 4. Connecter le téléphone
+
+1. Depuis l’icône habituelle, ouvrez **Activer la synchronisation**. Collez le code du deuxième appareil et enregistrez. Utilisez le même compte de ferme. Ne créez pas un deuxième projet.
+2. Appuyez sur **Choisir la première copie → Utiliser la copie en ligne**. Vérifiez les nombres affichés avant de confirmer. Si le téléphone propose seulement « Envoyer ma ferme en ligne », arrêtez-vous et vérifiez le projet et le compte.
+3. Fermez les formulaires ouverts. Contrôlez la liste des lots, les ventes et les dépenses. Sur l’ordinateur, créez un rappel de test, attendez « Synchronisé » puis vérifiez-le sur le téléphone. Supprimez ce rappel de test depuis le téléphone et vérifiez sa disparition sur l’ordinateur.
+
+## 5. Au quotidien
+
+- Laissez l’application ouverte jusqu’à **Synchronisé** avant de changer d’appareil. Un formulaire en cours retarde la réception pour préserver votre saisie. Utilisez un onglet par appareil.
+- Sans réseau, les données restent sur cet appareil. Une fois Internet revenu, laissez le logiciel ouvert. Si le chargement des bibliothèques en ligne a échoué, rechargez la page. Vérifiez en mode avion sur vos appareils avant de compter sur le fonctionnement hors ligne.
+- Si vous voyez **Deux copies à comparer**, exportez les deux fichiers avant de choisir la version à conserver. Les copies entières ne fusionnent pas. Ressaisissez les différences utiles. Une copie locale écrasée par un choix explicite est conservée dans Transfert → Récupérer la copie avant import.
+- Une suppression synchronisée se propage aux deux appareils. Gardez des sauvegardes JSON régulières hors du site. Un import peut aussi remplacer la copie en ligne. La limite de cette version est d’environ 850 000 octets par ferme. Surveillez les quotas du projet.
+- Réservez cette version à vos appareils personnels. Déconnecter cet appareil arrête les échanges et laisse la ferme locale accessible. Le mode démo ne synchronise pas ses données. Les alertes externes au calendrier restent indépendantes.
+
+## Références
+
+- [Authentication par mot de passe](https://firebase.google.com/docs/auth/web/password-auth)
+- [Configuration Web](https://firebase.google.com/docs/web/alt-setup)
+- [Règles de sécurité](https://firebase.google.com/docs/firestore/security/rules-conditions)
+- [Écoute des changements](https://firebase.google.com/docs/firestore/query-data/listen)
+- [Transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+- [Tarifs et quotas](https://firebase.google.com/pricing)
 
 ## Utilisation au quotidien
 
@@ -21,19 +62,6 @@ Le montant à couvrir est le total des dépenses saisies à ce jour, diminué de
 Exemple fictif. 500 000 Ar de charges dont salaires, moins 100 000 Ar de ventes d’œufs, donnent 400 000 Ar à couvrir. Pour 8 poulets de 2 kg, le seuil est 400 000 ÷ 16 = 25 000 Ar/kg vif. Ce scénario suppose que ces 8 poulets couvrent tout le solde, même si vous gardez des pondeuses. Il ne tient compte ni des frais à venir ni du rendement en carcasse.
 
 Le coût moyen par œuf divise toutes les charges par les œufs utilisables cumulés. Pour les lots mixtes, c’est un scénario séparé. Ne l’additionnez pas au seuil viande. Le journal est facultatif pour le calcul au kg, mais nécessaire pour le coût des œufs.
-
-## Un téléphone et un ordinateur
-
-Ouvrez la même adresse HTTPS sur chaque appareil avec Internet. Sur ordinateur, ajoutez la page aux favoris. Utilisez toujours le même navigateur et le même profil. Sur téléphone, utilisez l’icône installée. Vérifiez le fonctionnement en mode avion avant d’aller à la ferme. Ne videz pas les données du site et évitez la navigation privée.
-
-Aucun compte dans l’application. Vos données sont enregistrées localement et ne sont pas envoyées à GitHub. Le site public contient seulement le logiciel. Ne mettez jamais de données privées, de JSON de sauvegarde ou de CSV sur GitHub.
-
-1. Saisissez les données sur le téléphone puis choisissez Accueil → Transfert → Exporter ma ferme.
-2. Copiez le fichier JSON sur l’ordinateur, par exemple avec un câble USB.
-3. Sur l’ordinateur, ouvrez Transfert → Importer ma ferme et choisissez le fichier. Comparez les dates et les volumes avant de confirmer.
-4. Si vous faites des modifications sur l’ordinateur, répétez le transfert dans l’autre sens avant de reprendre la saisie sur téléphone.
-
-Chaque import remplace les données locales. Les modifications indépendantes ne sont pas fusionnées. Une copie de l’état local précédent est conservée lors du remplacement d’une base existante. Pour la récupérer, ouvrez Transfert → Récupérer la copie avant import. Conservez aussi des fichiers JSON datés ailleurs. L’application accepte les sauvegardes de ferme des versions précédentes. Les messages d’employés et les comptes de la V3 ne sont pas inclus.
 
 ## Première utilisation
 

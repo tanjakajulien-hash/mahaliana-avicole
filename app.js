@@ -11,10 +11,11 @@ const line=(a,b)=>flex('<span>'+a+'</span>','<b>'+b+'</b>')
 function save(fn){
  let next=JSON.parse(JSON.stringify(data));fn(next)
  if(!demo)try{
+ if(config&&new Blob([JSON.stringify(next)]).size>849900)throw Error('Limite de synchronisation atteinte. Exportez votre ferme.')
  if(localStorage.getItem(key)!==raw)throw Error('Rechargez cette page, des données ont changé ailleurs.')
  next.modified=Date.now();let json=JSON.stringify(next);localStorage.setItem(key,json);raw=json
  }catch(e){alert('Impossible de sauvegarder. '+e.message);return}
- data=next;modal.close();render()
+ data=next;modal.close();render();pump()
 }
 function go(n,id=''){page=n;lotFilter=String(id);view=0;month='';limit=60;modal.close();render();scrollTo(0,0)}
 const iso=d=>d.toISOString().slice(0,10)
@@ -194,12 +195,13 @@ function choose(){show('Ajouter', ['Un lot','Une dépense','Une vente','Un rappe
 function render(){
  $('#tools').innerHTML=btn(icon(11),'exchange()','','Transfert et sauvegarde')+btn(icon(8),'settings()','','Réglages')
  $('#banner').innerHTML=demo?'<div class="demo">Données fictives '+btn('Quitter la démo','switchDemo()')+'</div>':''
+ badgeCloud()
  $('nav').innerHTML=titles.map((p,i)=>btn(icon(icons[i])+p,'go('+i+')',page===i?'active':'')).join('')
  let lots=active(),all=data.lots.filter(l=>!lotFilter||l.id==lotFilter)
  if(!page){
  let t=totals(),tasks=agenda(day(365)).filter(t=>!t.done),due=tasks.filter(t=>t.date<=day()).length
  main.innerHTML='<section class="hero"><div class="upper">'+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</div><h1>Ma ferme avicole</h1>'+btn(icon(6)+' Ajouter','choose()','primary')+'</section>'+
- flex(small('Version simple 4.1'),btn('Transfert','exchange()','link'))+shortcut(lots)+'<div class="grid">'+card(2,'Poulets',num(lots.reduce((s,l)=>s+l.count,0)),lots.length+' lot(s) actif(s)')+card(4,'Dépenses',ar(t.cost),'saisies')+card(5,'À faire',due,'à ce jour')+'</div>'+
+ flex(small('Version 5.0'),btn('Transfert','exchange()','link'))+shortcut(lots)+'<div class="grid">'+card(2,'Poulets',num(lots.reduce((s,l)=>s+l.count,0)),lots.length+' lot(s) actif(s)')+card(4,'Dépenses',ar(t.cost),'saisies')+card(5,'À faire',due,'à ce jour')+'</div>'+
  (!data.lots.length?panel(flex('<div><h3>Bienvenue !</h3>'+small('Créez un lot pour démarrer.')+'</div>',btn('Premier lot','editLot()','primary'))+btn('Explorer la démo','switchDemo()','link')):'')+
  '<div class="cols">'+panel(flex('<h2>Prochains rappels</h2>',btn('Agenda','go(3)','link'))+(tasks.slice(0,4).map(task).join('')||empty('Aucune tâche prévue sur un an.'))+btn('+ Programmer','rule()','active'))+
  panel(flex('<h2>Bilan cumulé</h2>',btn('Caisse','go(2)','link'))+line('Ventes',ar(t.sales))+line('Dépenses',ar(t.expense))+'<div class="price">'+line('Résultat',ar(t.sales-t.cost))+'</div>'+btn('Prix de vente minimum','go(4)','active'))+'</div>';return}
@@ -283,10 +285,10 @@ function rule(id){
  return save(d=>{d.done=d.done.filter(c=>!c.startsWith(id+'-'));Object.assign(d.rules.find(x=>x.id===id),v)})}
  put('rules',id,v)})
 }
-function settings(){show('Réglages',btn('Transfert et sauvegarde','exchange()','active')+
+function settings(){show('Réglages',btn('Synchronisation','syncMenu()','active')+btn('Transfert et sauvegarde','exchange()','active')+
  btn(demo?'Quitter la démo':'Explorer la démo','switchDemo()','link')+
- small('Données locales sur cet appareil. Exportez régulièrement le fichier JSON et gardez-le hors de GitHub. Les données de démo disparaissent à la fermeture.')+'<p id="offline" class="muted"></p>')
- if(navigator.serviceWorker?.controller){$('#offline').textContent='Version simple 4.1 · Mode hors connexion disponible.';modal.insertAdjacentHTML('beforeend',btn('Vérifier les mises à jour','checkVersion()','link'))}}
+ small('La copie locale reste sur cet appareil. Exportez régulièrement le fichier JSON et gardez-le hors de GitHub. Les données de démo disparaissent à la fermeture.')+'<p id="offline" class="muted"></p>')
+ if(navigator.serviceWorker?.controller){$('#offline').textContent='Version 5.0 · Mode hors connexion disponible.';modal.insertAdjacentHTML('beforeend',btn('Vérifier les mises à jour','checkVersion()','link'))}}
 function switchDemo(){
  demo=!demo;data=demo?blank():JSON.parse(raw)||blank()
  if(demo){
@@ -299,7 +301,7 @@ function download(filename,text,type){
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=(demo?'DEMO-':'')+filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function backup(){download('Mahaliana-'+day()+'-'+new Date().toTimeString().slice(0,8).replaceAll(':','')+'.json',JSON.stringify(data,null,2),'application/json')}
 function valid(d){
- const str=v=>typeof v==='string'&&v.length<=120,dt=v=>str(v)&&/^20\d\d-\d\d-\d\d$/.test(v)&&plus(v,0)===v,n=v=>Number.isFinite(v)&&v>=0&&v<=1e12,integer=v=>n(v)&&Number.isInteger(v)
+ const str=v=>typeof v==='string'&&v.length<=120,dt=v=>str(v)&&/^20\d\d-\d\d-\d\d$/.test(v)&&plus(v,0)===v,n=v=>Number.isFinite(v)&&v>=0&&v<=1e12,integer=v=>Number.isSafeInteger(v)&&v>=0
  return d.version===1&&[d.lots,d.ops,d.rules,d.rates,d.done].every(Array.isArray)&&[d.lots,d.ops,d.rules].every(a=>a.every(x=>integer(x.id)&&x.id>0)&&new Set(a.map(x=>x.id)).size===a.length)&&
  d.lots.every(l=>str(l.name)&&str(l.breed)&&dt(l.start)&&(!l.end||dt(l.end)&&l.end>=l.start)&&['Viande','Œufs',mixed].includes(l.goal)&&(l.age==null||integer(l.age))&&(l.initialWeight==null||n(l.initialWeight))&&(l.forSale==null||integer(l.forSale))&&
  (l.logs===undefined||Array.isArray(l.logs)&&l.logs.every(r=>integer(r.id)&&dt(r.date)&&range(l,r.date)&&n(r.weight)&&n(r.feed)&&n(r.water)&&integer(r.dead)&&integer(r.laid)&&integer(r.lost)&&r.lost<=r.laid&&str(r.note)&&integer(r.adjusted??0)))&&integer(l.count)&&n(l.markup))&&
@@ -321,7 +323,7 @@ function exchange(){
  show('Transfert entre appareils',
  '<p class="space">Sur cet appareil</p>'+small(summaryOf(data))+
  btn('Exporter ma ferme (.json)','backup()','primary')+
- '<p class="muted">Copiez ce fichier par câble USB ou Bluetooth. Sur l’autre appareil, ouvrez ce même menu.</p>'+
+ '<p class="muted">Conservez ce fichier hors de GitHub. Avec la synchronisation active, l’import modifie aussi la ferme partagée.</p>'+
  '<label>Importer ma ferme<input type="file" accept=".json,application/json" onchange="restore(this.files[0])"></label>'+
  small('L’import remplace les données de cet appareil sans fusion. Travaillez sur un seul appareil à la fois. Conservez le fichier en lieu sûr.')+
  (prev?btn('Récupérer la copie avant import','undoTransfer()','active'):''))
@@ -332,12 +334,13 @@ function undoTransfer(){
 function applyTransfer(d){
  if(demo||!valid(d))throw Error()
  const older=Number.isSafeInteger(data.modified)&&(!Number.isSafeInteger(d.modified)||d.modified<data.modified)
- if(!confirm((older?'Attention, la copie importée est plus ancienne ou non datée.\n\n':'')+'Sur cet appareil : '+summaryOf(data)+'\nFichier à importer : '+summaryOf(d)+'\n\nRemplacer les données de cet appareil ?'))return
+ if(!confirm((older?'Attention, la copie importée est plus ancienne ou non datée.\n\n':'')+'Sur cet appareil : '+summaryOf(data)+'\nFichier à importer : '+summaryOf(d)+'\n\nRemplacer les données locales et, si la synchronisation est activée, la copie partagée ?'))return
  if(localStorage.getItem(key)!==raw)return alert('Données modifiées ailleurs. Rechargez la page.')
  const next=JSON.stringify(d)
+ if(config&&new Blob([next]).size>850000)throw Error()
  if(next===raw)return alert('Les données sont déjà identiques.')
  if(raw)localStorage.setItem(previousKey,raw)
- localStorage.setItem(key,next);raw=next;data=d;go(0);alert('Import terminé. Vous pouvez travailler sur cet appareil.')
+ localStorage.setItem(key,next);raw=next;data=d;go(0);pump();alert('Import terminé. Vous pouvez travailler sur cet appareil.')
 }
 async function restore(file){
  if(!file)return
@@ -353,9 +356,232 @@ function calendar(){
  let summary='SUMMARY:'+(t.name+' - '+t.title).replace(/([\\,;])/g,'\\$1').replace(/[\r\n]/g,' ')
  lines.push('BEGIN:VEVENT','UID:'+t.code+'@mahaliana.local','DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').split('.')[0]+'Z','DTSTART:'+t.date.replaceAll('-','')+'T080000','DURATION:PT15M',...summary.match(/.{1,18}/gu).map((s,i)=>(i?' ':'')+s),'BEGIN:VALARM','TRIGGER:PT0S','ACTION:DISPLAY','DESCRIPTION:Rappel avicole','END:VALARM','END:VEVENT')}
  download('agenda.ics',lines.concat('END:VCALENDAR','').join('\r\n'),'text/calendar')}
+// Synchronisation facultative. Le JSON local reste utilisable sans le SDK.
+const cfgKey=key+':firebase-v5',baseKey=key+':base-v5'
+let config=null,base=null,remote=null,authSDK,fireSDK,fa,storeDB,refFarm,userCloud,stopCloud
+let activePush=false,netOK=false,warning='',loadingCloud=false,linking=false
+try{config=JSON.parse(localStorage.getItem(cfgKey));base=JSON.parse(localStorage.getItem(baseKey))}catch{}
+function parseConfig(text){
+ if(/private_key|service_account|BEGIN PRIVATE/i.test(text))throw Error()
+ const c={}
+ for(const k of ['apiKey','projectId','appId']){
+ let m=text.match(new RegExp('["\x27]?'+k+'["\x27]?\\s*:\\s*["\x27]([^"\x27]+)["\x27]'))
+ if(!m)throw Error()
+ c[k]=m[1]
+ }
+ if(!/^[a-z][a-z0-9-]{4,29}$/.test(c.projectId)||!/^[A-Za-z0-9_-]{20,100}$/.test(c.apiKey)||!/^1:[0-9]+:web:[a-z0-9]+$/i.test(c.appId))throw Error()
+ return c
+}
+function compactConfig(){return JSON.stringify({apiKey:config.apiKey,projectId:config.projectId,appId:config.appId})}
+function localFarm(){return raw||JSON.stringify(blank())}
+function syncPlan(local,anchor,cloud){
+ if(!cloud)return 'wait'
+ if(!anchor)return 'first'
+ if(!cloud.rev&&anchor.rev>0)return 'conflict'
+ if(local===cloud.json)return 'equal'
+ if(local===anchor.json&&cloud.rev>anchor.rev)return 'receive'
+ if(cloud.rev===anchor.rev&&cloud.json===anchor.json)return 'send'
+ return 'conflict'
+}
+function modeSync(){return syncPlan(localFarm(),base,remote)}
+function syncLabel(){
+ if(!config)return 'Activer la synchronisation'
+ if(!navigator.onLine)return 'Hors connexion · copie locale'
+ if(warning)return warning
+ if(loadingCloud)return 'Connexion…'
+ if(!userCloud)return 'Se connecter'
+ if(!remote||!netOK)return 'Connexion en attente'
+ if(activePush)return 'Envoi en cours…'
+ return {first:'Choisir la première copie',conflict:'Deux copies à comparer',send:'Modifications en attente',receive:'Mise à jour en attente',equal:'Synchronisé',wait:'Vérification…'}[modeSync()]
+}
+function badgeCloud(){
+ if(demo)return
+ let b=$('#banner')
+ if(b){b.style.cssText='display:flex;justify-content:center;padding:6px;background:#f6f7f1';b.innerHTML=btn('☁  '+esc(syncLabel()),'syncMenu()',syncLabel()==='Synchronisé'?'link':'active')}
+}
+function errorCloud(e){
+ const code=e?.code||''
+ warning=code==='permission-denied'?'Vérifier les règles Firestore':code.startsWith('auth/')?'Vérifier le compte et le projet':code==='resource-exhausted'?'Quota atteint':code==='size'?'Copie trop volumineuse':code==='local'?'Autre onglet actif · recharger':code==='invalid'?'Format en ligne incompatible':'Synchronisation interrompue'
+ badgeCloud()
+}
+function syncMenu(){
+ if(demo)return alert('Quittez la démo avant de vous connecter.')
+ const help='<p class="muted">Sur vos appareils personnels uniquement. Les données de la ferme restent accessibles dans ce navigateur. Gardez une sauvegarde JSON.</p>'
+ if(!config){
+ show('Synchronisation',help+'<p class="space">Commencez sur l’ordinateur contenant vos données. Créez un projet Firebase dédié, activez E-mail / Mot de passe et créez Firestore en mode production.</p><label>Collez le bloc firebaseConfig de votre application Web ou le code du premier appareil<textarea name="cfg" required rows="5" placeholder="const firebaseConfig = { … }"></textarea></label>'+small('Aucune clé privée ni mot de passe ici. La configuration est enregistrée sur cet appareil.'),v=>{
+ try{const c=parseConfig(v.cfg);localStorage.setItem(cfgKey,JSON.stringify(c));config=c;modal.close();startLink(true)}
+ catch{alert('Bloc non reconnu. Copiez le bloc Web firebaseConfig avec apiKey, projectId et appId.')}});return
+ }
+ const c=small('Projet · '+esc(config.projectId))+'<p class="space">'+esc(syncLabel())+'</p>'
+ if(!userCloud){
+ if(loadingCloud)return show('Synchronisation',c)
+ show('Se connecter',c+'<label>Adresse e-mail<input type="email" name="email" required autocomplete="username"></label><label>Mot de passe du compte de la ferme<input type="password" name="password" required autocomplete="current-password"></label>'+small('Utilisez le compte créé dans Firebase Authentication. Le bouton Enregistrer ouvre la session.')+btn('Changer de projet','unlinkCloud()','link'),v=>loginFarm(v.email,v.password));return
+ }
+ let p=modeSync(),html=c+small(esc(userCloud.email))+'<p class="space">Cet appareil</p>'+small(esc(summaryOf(data)))+btn('Exporter cette copie','backup()','active')
+ if(remote&&remote.rev)html+='<p class="space">En ligne · version '+remote.rev+'</p>'+small(esc(summaryOf(JSON.parse(remote.json))))+btn('Exporter la copie en ligne','downloadRemote()','active')
+ if(remote&&netOK&&!activePush&&(p==='first'||p==='conflict')){
+ const rev=remote.rev
+ if(p==='conflict'||rev&&localFarm()!==remote.json&&raw)html+='<p class="red">Les copies diffèrent. Exportez les deux avant de choisir. Aucune fusion automatique.</p>'
+ if(rev)html+=btn('Utiliser la copie en ligne','chooseCopy(false,'+rev+')','primary')
+ if(!rev||raw&&localFarm()!==remote.json)html+=btn(rev?'Remplacer la copie en ligne':'Envoyer ma ferme en ligne','chooseCopy(true,'+rev+')',rev?'red':'primary')
+ }
+ html+=btn('Code du deuxième appareil','pairCode()','link')+btn('Règles Firestore','showRules()','link')+
+ btn('Réessayer','location.reload()','link')+btn('Déconnecter cet appareil','unlinkCloud()','red')+help
+ show('<span id="syncTitle">Synchronisation</span>',html)
+}
+function downloadRemote(){if(remote?.rev)download('Mahaliana-en-ligne-'+day()+'.json',remote.json,'application/json')}
+function copyDialog(title,txt,note){
+ show(title,small(note)+'<textarea readonly rows="7" id="copyCloud">'+esc(txt)+'</textarea>'+btn('Copier','copyCloudText()','primary')+btn('Retour','syncMenu()','link'))
+}
+async function copyCloudText(){
+ let area=$('#copyCloud');area.select()
+ try{await navigator.clipboard.writeText(area.value);alert('Copié.')}catch{alert('Copiez le texte sélectionné.')}
+}
+function pairCode(){copyDialog('Deuxième appareil',compactConfig(),'Transmettez ce bloc à votre téléphone, puis collez-le dans Synchronisation. Il ne contient ni mot de passe ni données de ferme. Utilisez le même compte.')}
+function ruleText(uid){
+ if(!/^[a-zA-Z0-9_-]{1,128}$/.test(uid))throw Error()
+ return ["rules_version = '2';","service cloud.firestore {"," match /databases/{database}/documents {","  match /fermes/"+uid+" {","   function moi() { return request.auth != null && request.auth.uid == '"+uid+"'; }","   function correct() {","    return request.resource.data.keys().hasOnly(['rev','json'])","     && request.resource.data.rev is int","     && request.resource.data.json is string","     && request.resource.data.json.size() <= 850000;","   }","   allow get: if moi();","   allow create: if moi() && correct() && request.resource.data.rev == 1;","   allow update: if moi() && correct() && request.resource.data.rev == resource.data.rev + 1;","  }"," }","}"].join('\n')
+}
+function showRules(){copyDialog('Règles Firestore',ruleText(userCloud.uid),'Dans votre nouveau projet dédié uniquement, remplacez le contenu de Firestore Database → Règles par ce texte et publiez. Revenez ensuite dans l’application et rechargez.')}
+async function unlinkCloud(){
+ if(activePush||loadingCloud)return alert('Attendez la fin de la connexion ou de l’envoi.')
+ if(!confirm('Arrêter la synchronisation ? Vos données restent sur cet appareil. Les modifications en attente ne seront plus envoyées.'))return
+ stopCloud?.();if(fa)await authSDK.signOut(fa)
+ localStorage.removeItem(cfgKey);localStorage.removeItem(baseKey);location.reload()
+}
+async function startLink(prompt=false){
+ if(!config||loadingCloud||fa||!navigator.onLine)return
+ loadingCloud=true;warning='';badgeCloud()
+ try{
+ const root='https://www.gstatic.com/firebasejs/13.4.0/'
+ const [app,a,f]=await Promise.all(['app','auth','firestore'].map(k=>import(root+'firebase-'+k+'.js')))
+ authSDK=a;fireSDK=f
+ const project=app.initializeApp({apiKey:config.apiKey,appId:config.appId,projectId:config.projectId,authDomain:config.projectId+'.firebaseapp.com'},'mahaliana-'+config.projectId)
+ fa=a.getAuth(project);storeDB=f.getFirestore(project)
+ await fa.authStateReady()
+ loadingCloud=false
+ if(fa.currentUser&&config.owner===fa.currentUser.uid)watchFarm(fa.currentUser)
+ else if(prompt)syncMenu()
+ }catch(e){loadingCloud=false;errorCloud(e)}
+ badgeCloud()
+}
+async function loginFarm(email,password){
+ if(linking)return
+ linking=true
+ try{
+ if(!fa)await startLink()
+ if(!fa)throw Error()
+ let result=await authSDK.signInWithEmailAndPassword(fa,email.trim(),password)
+ if(config.owner&&config.owner!==result.user.uid){await authSDK.signOut(fa);return alert('Utilisez le même compte que lors de la première connexion.')}
+ config.owner=result.user.uid;localStorage.setItem(cfgKey,JSON.stringify(config))
+ watchFarm(result.user);syncMenu()
+ }catch(e){errorCloud(e);alert('Connexion impossible. Vérifiez le réseau, le projet et vos identifiants.')}
+ finally{linking=false}
+}
+function assertCloud(x){
+ if(!Number.isSafeInteger(x.rev)||x.rev<0||!valid(JSON.parse(x.json)))throw {code:'invalid'}
+ return x
+}
+function watchFarm(user){
+ userCloud=user;warning=''
+ if(base&&(base.uid!==user.uid||base.projectId!==config.projectId))base=null
+ refFarm=fireSDK.doc(storeDB,'fermes',user.uid)
+ stopCloud?.()
+ stopCloud=fireSDK.onSnapshot(refFarm,{includeMetadataChanges:true},snap=>{
+ if(snap.metadata.hasPendingWrites)return
+ if(snap.metadata.fromCache){netOK=false;badgeCloud();return}
+ try{
+ let x=snap.exists()?assertCloud(snap.data()):{rev:0,json:JSON.stringify(blank())}
+ remote=x
+ netOK=true;warning='';pump()
+ if(modal.open&&$('#syncTitle'))syncMenu()
+ }catch(e){errorCloud(e)}
+ },e=>{netOK=false;errorCloud(e);if(modal.open&&$('#syncTitle'))syncMenu()})
+ badgeCloud()
+}
+function anchor(x){
+ const b={...x,uid:userCloud.uid,projectId:config.projectId}
+ localStorage.setItem(baseKey,JSON.stringify(b));base=b
+}
+function requireFresh(){
+ if(localStorage.getItem(key)!==raw||localStorage.getItem(cfgKey)!==JSON.stringify(config))throw {code:'local'}
+}
+function pullFarm(x,backupOld=false){
+ requireFresh()
+ if(backupOld&&raw)localStorage.setItem(previousKey,raw)
+ const d=JSON.parse(x.json)
+ localStorage.setItem(key,x.json);raw=x.json;data=d;anchor(x)
+ if(lotFilter&&!lot(lotFilter))lotFilter=''
+ render()
+}
+function chooseCopy(send,rev){
+ if(demo||activePush||!remote||remote.rev!==rev||!netOK||!navigator.onLine)return alert('La copie a changé ou la connexion est interrompue. Rouvrez Synchronisation.')
+ if(!confirm(send?(rev?'Remplacer les données en ligne par celles de cet appareil ?':'Envoyer cette ferme dans votre projet Firebase ?'):'Remplacer les données de cet appareil par la copie en ligne ?'))return
+ try{
+ requireFresh();modal.close()
+ if(send){anchor(remote);pushFarm(true)}
+ else pullFarm(remote,true)
+ badgeCloud()
+ }catch(e){errorCloud(e)}
+}
+async function commitFarm(sent,expected){
+ return fireSDK.runTransaction(storeDB,async tx=>{
+ const snap=await tx.get(refFarm)
+ const before=snap.exists()?assertCloud(snap.data()):{rev:0,json:JSON.stringify(blank())}
+ if(before.rev&&before.json===sent)return before
+ if(before.rev!==expected.rev||before.json!==expected.json)return before
+ const next={rev:before.rev+1,json:sent}
+ tx.set(refFarm,next);return next
+ })
+}
+async function pushFarm(force=false){
+ if(activePush||!base||!remote||!netOK||!navigator.onLine||demo)return
+ const sent=localFarm()
+ if(!force&&modeSync()!=='send')return
+ if(!valid(JSON.parse(sent)))return errorCloud({code:'invalid'})
+ if(new Blob([sent]).size>850000)return errorCloud({code:'size'})
+ activePush=true;badgeCloud()
+ try{
+ requireFresh()
+ const result=await commitFarm(sent,base)
+ requireFresh()
+ if(!remote||result.rev>=remote.rev)remote=result
+ if(result.rev&&result.json===sent)anchor(result)
+ warning=''
+ }catch(e){errorCloud(e)}
+ finally{activePush=false;badgeCloud()}
+ if(!warning&&modeSync()!=='conflict')setTimeout(pump,0)
+}
+function pump(){
+ if(!config||demo)return
+ try{
+ if(remote&&netOK&&navigator.onLine&&!activePush&&base){
+ requireFresh()
+ let mode=modeSync()
+ if(mode==='equal'&&remote.rev!==base.rev)anchor(remote)
+ if(mode==='receive'&&!modal.open)pullFarm(remote)
+ if(mode==='send'&&!warning)pushFarm()
+ }}catch(e){errorCloud(e)}
+ badgeCloud()
+}
+function initLink(){
+ badgeCloud()
+ if(typeof window==='undefined')return
+ modal.addEventListener('close',pump)
+ window.addEventListener('online',()=>{warning='';if(!fa&&warning!=='Vérifier le compte et le projet')startLink();else pump()})
+ window.addEventListener('offline',badgeCloud)
+ window.addEventListener('storage',e=>{if([key,cfgKey,baseKey].includes(e.key)){warning='Autre onglet actif · recharger';badgeCloud()}})
+ setInterval(()=>{if(config&&!demo&&!document.hidden&&navigator.onLine){
+ if(warning==='Synchronisation interrompue')warning=''
+ if(!fa&&warning!=='Vérifier le compte et le projet')startLink();else pump()
+ }},20000)
+ startLink()
+}
+
 render()
+initLink()
 setInterval(()=>{if(clock!==day()){clock=day();render()}},30000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!modal.open)render()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!modal.open){render();pump()}})
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>console.warn('Mode hors ligne indisponible'))
 
 async function checkVersion(){
