@@ -1,6 +1,6 @@
 'use strict'
 const key='avicole-v1:'+location.pathname.replace(/index\.html$/,'')
-const blank=()=>({version:1,lots:[],ops:[],rules:[],done:[],rates:[{date:'2000-01-01',amount:200000}]})
+const blank=()=>({version:1,lots:[],ops:[],rules:[],done:[],rates:[{date:'2000-01-01',amount:0}]})
 let data=blank(),raw=null,demo=false,page=0,lotFilter='',month='',view=0,horizon=90,limit=60,clock=day()
 try{raw=localStorage.getItem(key);if(raw)data=JSON.parse(raw)}catch{alert('Stockage indisponible. Vérifiez votre navigateur.')}
 const uid=()=>Date.now(), lot=id=>data.lots.find(l=>l.id==id),active=()=>data.lots.filter(l=>!l.end)
@@ -41,16 +41,8 @@ function agenda(end=day(horizon),start=''){
  return result.sort((a,b)=>a.date.localeCompare(b.date))
 }
 const range=(l,d)=>l.start<=d&&(!l.end||l.end>=d)
-const rate=d=>data.rates.filter(x=>x.date<=d).sort((a,b)=>b.date.localeCompare(a.date))[0]?.amount||0
 function totals(id='',m=''){
- let pay=0,expense=0,sales=0,unassigned=0
- let from=data.lots.map(l=>l.start).sort()[0]||day(),to=day()
- if(m){if(from<m+'-01')from=m+'-01';let last=plus(plus(m+'-01',1,'Mois'),-1);if(last<to)to=last}
- for(let d=from;d<=to;d=plus(d,1)){
- let ls=data.lots.filter(l=>range(l,d))
- if(!ls.length||id&&!ls.some(l=>l.id==id))continue
- pay+=rate(d)/new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).getUTCDate()/(id?ls.length:1)
- }
+ let expense=0,sales=0,unassigned=0
  for(let o of data.ops){
  if(!o.date.startsWith(m))continue
  let ls=o.lot?[lot(o.lot)]:data.lots.filter(l=>range(l,o.date))
@@ -59,7 +51,7 @@ function totals(id='',m=''){
  let amount=o.amount/(id?ls.length:1)
  if(o.kind==='Vente')sales+=amount;else expense+=amount
  }
- return {pay,expense,sales,cost:expense+pay,unassigned}
+ return {expense,sales,cost:expense,unassigned}
 }
 const ar=n=>money(Math.round(n))
 const mixed='Œufs et viande'
@@ -73,36 +65,94 @@ function measurements(l){
  if(l.initialWeight)rows.push({date:l.start,weight:l.initialWeight})
  return rows
 }
-function estimate(l,left){
- const w=measurements(l)[0]?.weight||0
- let eggs=l.goal==='Œufs'?l.units:l.goal===mixed?l.eggs:0,meat=l.goal==='Œufs'?0:l.units
- let share=l.goal==='Œufs'?1:l.goal===mixed?l.share/100:0
- let eggCost=left*share,meatCost=left-eggCost
- let result=[]
- function add(title,qty,cost){if(qty>0)result.push({title,qty,cost,min:Math.ceil(cost/qty-1e-8),target:Math.ceil(cost*(1+l.markup/100)/qty-1e-8)})}
- add('œuf',eggs,eggCost);add('plateau de 30',eggs/30,eggCost)
- if(meat){
- if(l.unit==='kg')add('kg saisi',meat,meatCost)
- else {add('poulet',meat,meatCost);if(w)add('kg vif estimé',meat*w,meatCost)}
- }
- return {result,eggCost,meatCost,missing:(share>0&&!eggs)||(share<1&&!meat)}
+function todayPrice(l,t=totals(l.id)){
+ const w=measurements(l)[0], birds=Math.min(l.count,l.forSale??l.count)
+ const kg=birds*(w?.weight||0),left=Math.max(0,t.cost-t.sales)
+ const eggs=(l.logs||[]).reduce((a,r)=>a+r.laid-r.lost,0)
+ const ceil=n=>Math.ceil(n-1e-8)
+ return {w,birds,kg,left,eggs,min:kg?ceil(left/kg):null,perBird:birds?ceil(left/birds):null,
+ target:kg?ceil(left*(1+l.markup/100)/kg):null,eggCost:eggs?ceil(t.cost/eggs):null,plate:eggs?ceil(t.cost*30/eggs):null}
 }
+function displayPrice(l,t=totals(l.id)){
+ const p=todayPrice(l,t)
+ let out=''
+ if(l.goal!=='Œufs'){
+ out=small('Pour couvrir le solde du lot aujourd’hui')
+ if(!p.left)out+='<h3>'+(t.cost?'Frais déjà couverts':'Aucune charge enregistrée')+'</h3>'
+ else if(!p.birds)out+='<h3>Aucun poulet à vendre</h3>'
+ else if(!p.w)out+=btn('Saisir le poids moyen','weigh('+l.id+')','primary')
+ else out+='<div style="font-size:25px;font-weight:750">'+money(p.min)+' / kg vif</div>'+
+ (l.markup?line('Avec +'+num(l.markup)+' %',money(p.target)+' / kg'):'')+
+ line('Minimum par poulet',money(p.perBird))
+ if(p.kg)out+=small(num(p.birds)+' poulets × '+num(p.w.weight)+' kg = '+num(p.kg)+' kg vifs · pesée du '+date(p.w.date))
+ if(l.count)out+=btn((l.forSale==null?'Tout le lot':'Sélection')+' · '+num(p.birds)+' à vendre ›','pickBirds('+l.id+')','link')
+ }
+ if(l.goal!=='Viande'){
+ let b=p.eggs?line('Par œuf utilisable',money(p.eggCost))+line('Plateau de 30',money(p.plate))+
+ small('Total des charges ÷ '+num(p.eggs)+' œufs utilisables cumulés. Les ventes ne sont pas soustraites.')+
+ (l.goal===mixed?small('Scénario séparé si les œufs seuls couvrent toutes les charges. Ne pas additionner au seuil viande.'):''):
+ small('Ajoutez les œufs collectés dans le relevé du jour pour calculer le coût moyen.')
+ out+=l.goal===mixed?'<details><summary>Si les œufs couvrent tout</summary>'+b+'</details>':'<h3>Coût moyen des œufs</h3>'+b
+ }
+ return out
+}
+function pickBirds(id){
+ let l=lot(id)
+ show('Poulets à vendre',small('Si vous gardez les pondeuses, indiquez uniquement les poulets destinés à la vente. Utilisez leur poids moyen.')+
+ number('Combien sur '+l.count+' ?','birds',Math.min(l.count,l.forSale??l.count))+
+ btn('Utiliser tout le lot','allBirds('+id+')','link'),v=>{
+ if(v.birds>l.count)return alert('Ce nombre dépasse l’effectif vivant.')
+ save(d=>{d.lots.find(x=>x.id===id).forSale=v.birds})})
+}
+function allBirds(id){save(d=>{delete d.lots.find(x=>x.id===id).forSale})}
+function weigh(id){
+ const l=lot(id),old=measurements(l)[0]
+ show('Poids · '+esc(l.name),number('Poids moyen par poulet (kg)','weight','',0.001,0.001)+
+ small('Exemple pour 850 g, saisir 0,850 kg. Pour la vente, pesez les sujets concernés.')+
+ dt('Date de pesée','date')+(old?small('Dernière pesée · '+num(old.weight)+' kg le '+date(old.date)):''),
+ v=>{
+ if(!range(l,v.date))return alert('Choisissez une date à partir de l’arrivée.')
+ let r=(l.logs||[]).find(x=>x.date===v.date)
+ if(r?.weight&&!confirm('Remplacer la pesée de ce jour ?'))return
+ save(d=>writeWeight(d,id,v))
+ })
+}
+function writeWeight(d,id,v){
+ const l=d.lots.find(x=>x.id===id)
+ if(!l.logs)l.logs=[]
+ let r=l.logs.find(x=>x.date===v.date)
+ if(r)r.weight=v.weight
+ else l.logs.push({id:uid(),feed:0,water:0,dead:0,laid:0,lost:0,note:'',...v})
+}
+let selectedLot=''
+function shortcut(lots){
+ if(!lots.length)return ''
+ const l=lots.find(x=>x.id==selectedLot)||lots[0]
+ const t=totals(l.id)
+ return panel((lots.length>1?select('Lot du jour','focusLot',lots.map(x=>[x.id,x.name]),l.id,'onchange="selectedLot=this.value;render()"'):flex('<h2>'+esc(l.name)+'</h2>',small(num(l.count)+' poulets')))+
+ '<div class="pair">'+btn('+ Dépense','operation(0,false,'+l.id+')','primary')+btn('+ Poids moyen','weigh('+l.id+')','active')+'</div>'+
+ '<div class="chips">'+btn('+ Vente','operation(0,true,'+l.id+')','link')+btn('Relevé du jour','dailyLog('+l.id+')','link')+'</div>'+
+ line('Dépenses du jour',ar(data.ops.filter(o=>o.lot==l.id&&o.date===day()&&o.kind!=='Vente').reduce((s,o)=>s+o.amount,0)))+
+ small('Dépenses directes du lot uniquement')+
+ '<div class="price">'+displayPrice(l,t)+'</div>'+btn('Voir le calcul','go(4,'+l.id+')','link'))
+}
+function dailyLog(id){recordDay(id,(lot(id).logs||[]).find(x=>x.date===day())?.id)}
+
 function pricing(l){
- const t=totals(l.id),left=Math.max(0,t.cost+l.budget-t.sales),p=estimate(l,left)
+ const t=totals(l.id),left=Math.max(0,t.cost-t.sales)
  const [w,prev]=measurements(l)
  const rows=l.logs||[],sum=k=>rows.reduce((s,x)=>s+x[k],0)
- const block=p.missing?'Indiquez les volumes restants ou ajustez la répartition.':
- line('Unité','Minimum · +'+num(l.markup)+' %')+p.result.map(x=>line(x.title,money(x.min)+' · '+money(x.target))).join('')+
- (l.unit==='poulet'&&w&&l.units?small(num(l.units)+' × '+num(w.weight)+' kg = '+num(l.units*w.weight)+' kg vifs estimés au dernier poids moyen. Hors rendement carcasse.'):'')
+ const block=displayPrice(l,t)
+
  return panel(flex('<h2>'+esc(l.name)+'</h2>',btn('Modifier','editLot('+l.id+')','link'))+
  small(esc(l.breed)+' · '+l.goal+' · '+(l.end?'Vendu le '+date(l.end):num(l.count)+' sujets'))+
  '<div class="facts">'+line(l.end?'Âge à la vente':'Âge actuel',ageText(l))+(w?line('Poids moyen · '+date(w.date),num(w.weight)+' kg')+(prev?small('Écart depuis le '+date(prev.date)+' · '+num((w.weight-prev.weight)*1000)+' g'):''):'')+
  (rows.length?small('Journal cumulé · '+num(sum('dead'))+' morts · '+num(sum('feed'))+' kg d’aliment · '+num(sum('water'))+' L d’eau')+(l.goal!=='Viande'?small(num(sum('laid'))+' œufs collectés · '+num(sum('lost'))+' écartés · '+num(sum('laid')-sum('lost'))+' utilisables'):''):'')+'</div>'+
- '<div class="chips">'+btn('Journal et pesées','journal('+l.id+')','active')+(!l.end?btn('+ Relevé','recordDay('+l.id+')','primary'):'')+'</div>'+
+ '<div class="chips">'+btn('Journal et pesées','journal('+l.id+')','active')+(!l.end?btn('Relevé du jour','dailyLog('+l.id+')','primary'):'')+'</div>'+
  (l.end?'<h3>Résultat · '+ar(t.sales-t.cost)+'</h3>':'<div class="price">'+block+'</div>')+
- '<details '+(page===4?'open':'')+'><summary>Détail du calcul</summary>'+line('Dépenses hors salaires',ar(t.expense))+line('Salaires',ar(t.pay))+line('Ventes encaissées',ar(t.sales))+
- (l.end?'':line('Frais futurs',money(l.budget))+line('Reste à couvrir',ar(left))+
- (l.goal===mixed?line('Œufs · '+num(l.share)+' %',ar(p.eggCost))+line('Viande · '+num(100-l.share)+' %',ar(p.meatCost))+line('Œufs restants',num(l.eggs)):'')+line('Volume restant',num(l.units)+' × '+l.unit))+'</details>'+
+ '<details '+(page===4?'open':'')+'><summary>Détail du calcul</summary>'+line('Dépenses saisies',ar(t.expense))+line('Ventes encaissées',ar(t.sales))+
+ (l.end?'':line('Reste à couvrir',ar(left)))+'</details>'+
+
  '<div class="chips">'+btn('Opérations','go(2,'+l.id+')','active')+(l.end?'':btn('Agenda','go(3,'+l.id+')','active')+btn('Lot vendu','sell('+l.id+')','link'))+'</div>')
 }
 function journal(id){
@@ -133,11 +183,7 @@ function updateDay(id,old,v){
  l.count+=(old.dead||0)-(v?.dead||0)
  l.logs=(l.logs||[]).filter(x=>x.id!==old.id)
  if(v)l.logs.push(v)
- if(l.unit==='poulet'){
- let before=l.units+(old.adjusted||0)
- l.units=Math.min(l.count,before)
- if(v)v.adjusted=before-l.units
- }
+
  })
 }
 const titles=['Accueil','Mes lots','Caisse','Agenda','Prix'],icons=[0,2,4,5,3]
@@ -153,21 +199,21 @@ function render(){
  if(!page){
  let t=totals(),tasks=agenda(day(365)).filter(t=>!t.done),due=tasks.filter(t=>t.date<=day()).length
  main.innerHTML='<section class="hero"><div class="upper">'+new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</div><h1>Ma ferme avicole</h1>'+btn(icon(6)+' Ajouter','choose()','primary')+'</section>'+
- flex(small('Données sur cet appareil'),btn('Transfert','exchange()','link'))+'<div class="grid">'+card(2,'Poulets',num(lots.reduce((s,l)=>s+l.count,0)),lots.length+' lot(s) actif(s)')+card(4,'Dépenses',ar(t.cost),'salaires inclus')+card(5,'À faire',due,'à ce jour')+'</div>'+
+ flex(small('Version simple 4.1'),btn('Transfert','exchange()','link'))+shortcut(lots)+'<div class="grid">'+card(2,'Poulets',num(lots.reduce((s,l)=>s+l.count,0)),lots.length+' lot(s) actif(s)')+card(4,'Dépenses',ar(t.cost),'saisies')+card(5,'À faire',due,'à ce jour')+'</div>'+
  (!data.lots.length?panel(flex('<div><h3>Bienvenue !</h3>'+small('Créez un lot pour démarrer.')+'</div>',btn('Premier lot','editLot()','primary'))+btn('Explorer la démo','switchDemo()','link')):'')+
  '<div class="cols">'+panel(flex('<h2>Prochains rappels</h2>',btn('Agenda','go(3)','link'))+(tasks.slice(0,4).map(task).join('')||empty('Aucune tâche prévue sur un an.'))+btn('+ Programmer','rule()','active'))+
- panel(flex('<h2>Bilan cumulé</h2>',btn('Caisse','go(2)','link'))+line('Ventes',ar(t.sales))+line('Autres dépenses',ar(t.expense))+line('Salaires',ar(t.pay))+'<div class="price">'+line('Résultat',ar(t.sales-t.cost))+'</div>'+btn('Prix de vente minimum','go(4)','active'))+'</div>';return}
+ panel(flex('<h2>Bilan cumulé</h2>',btn('Caisse','go(2)','link'))+line('Ventes',ar(t.sales))+line('Dépenses',ar(t.expense))+'<div class="price">'+line('Résultat',ar(t.sales-t.cost))+'</div>'+btn('Prix de vente minimum','go(4)','active'))+'</div>';return}
  let html=flex('<h1>'+titles[page]+'</h1>',page===4?'':btn(icon(6)+' Ajouter',['','editLot()','operation()','rule()'][page],'primary'))
  if(page!==1)html+=select('Filtrer par lot','filter',[['','Tous les lots'],...data.lots.map(l=>[l.id,l.name])],lotFilter,'onchange="lotFilter=this.value;render()"')
  if(page===1||page===4){
- if(page===4)html+=panel('<h3>Seuil de rentabilité</h3><p class="muted">Dépenses et salaires à ce jour + coûts futurs prévus − ventes encaissées, divisés par le volume restant à vendre. En mixte, le montant est d’abord réparti entre les deux productions selon votre pourcentage. Minimum arrondi au prochain ariary, sans perte prévue supplémentaire. Actualisez le volume et le budget après chaque vente ou dépense. Le seuil est une estimation, pas un prix du marché.</p>')
+ if(page===4)html+=panel('<h3>Prix au poids vif</h3><p class="muted">Dépenses saisies cumulées moins toutes les ventes du lot, y compris les œufs. Le solde est divisé par le poids des poulets à vendre. Pour garder les pondeuses, touchez « Tout le lot ». Ce seuil couvre les frais à ce jour. Il ne donne ni le prix du marché ni le prix de la viande abattue.</p>')
  html+=all.map(pricing).join('')||panel(btn('Créer un lot','editLot()','primary'))
  }
  if(page===2){
  let t=totals(lotFilter,month)
  html+=flex('<label class="grow">Mois<input type="month" min="2000-01" max="2099-12" value="'+month+'" onchange="month=this.value;render()"></label>',btn('Tout','month=String();render()','link'))+
- panel(line('Achats et charges',ar(t.expense))+line('Salaires calculés',ar(t.pay))+line('Total dépenses',ar(t.cost))+line('Ventes',ar(t.sales))+line('Résultat',ar(t.sales-t.cost))+small('Salaires calculés chaque jour avec au moins un lot. Les charges communes et salaires sont partagés à parts égales entre les lots présents ce jour-là.'+(t.unassigned?' Charges hors lot non réparties dans les prix : '+ar(t.unassigned):''))+
- '<div class="chips">'+btn('Salaires','salary()','active')+btn('+ Vente','operation(0,true)','active')+btn('Export CSV','csv()','link')+'</div>')+
+ panel(line('Total dépenses',ar(t.cost))+line('Ventes',ar(t.sales))+line('Résultat',ar(t.sales-t.cost))+small('Les charges communes sont partagées à parts égales entre les lots présents à la date de la dépense.'+(t.unassigned?' Charges hors lot non réparties dans les prix : '+ar(t.unassigned):''))+
+ '<div class="chips">'+btn('+ Vente','operation(0,true)','active')+btn('Export CSV','csv()','link')+'</div>')+
  panel('<h2>Opérations saisies</h2>'+small('Les charges communes apparaissent ici pour leur montant total.')+data.ops.filter(o=>o.date.startsWith(month)&&(!lotFilter||o.lot==lotFilter||!o.lot&&range(lot(lotFilter),o.date))).sort((a,b)=>b.date.localeCompare(a.date)).map(o=>btn('<span class="grow">'+esc(o.title)+small(date(o.date)+' · '+esc(lot(o.lot)?.name||'Commun')+' · '+esc(o.kind))+'</span><b class="'+(o.kind==='Vente'?'green">+':'red">−')+money(o.amount)+'</b>','operation('+o.id+')','row')).join(''))
  }
  if(page===3){
@@ -196,44 +242,33 @@ function removeItem(table,id){
 function put(table,id,v){save(d=>{let i=d[table].findIndex(x=>x.id===id);if(i<0)d[table].unshift({...v,id:uid()});else d[table][i]={...v,id}})}
 function editLot(id){
  let l=lot(id)||{},a=l.age
- show(id?'Modifier le lot':'Nouveau lot',field('Nom du lot','name',l.name)+field('Type ou race','breed',l.breed)+select('Objectif','goal',['Viande','Œufs',mixed],l.goal,'onchange="changeUnit(this.value)"')+dt('Arrivée à la ferme','start',l.start)+
+ show(id?'Modifier le lot':'Nouveau lot',field('Nom du lot','name',l.name)+field('Race (facultatif)','breed',l.breed,'text','')+select('Objectif','goal',['Viande','Œufs',mixed],l.goal||mixed)+dt('Arrivée à la ferme','start',l.start)+number('Combien de poulets vivants ?','count',l.count)+'<details><summary>Âge, poids à l’arrivée et majoration (facultatif)</summary>'+
  '<div class="pair">'+field('Âge à l’arrivée (sem.)','weeks',a==null?'':Math.floor(a/7),'number','min="0" max="5200" placeholder="Facultatif"')+field('Jours en plus','days',a==null?'':a%7,'number','min="0" max="6" placeholder="0 à 6"')+'</div>'+
  small('Âge inconnu ? Laissez les deux cases vides. Pour un poussin du jour, inscrivez 0.')+
- number('Effectif actuel','count',l.count)+number('Poids moyen à l’arrivée (kg, 0 si inconnu)','initialWeight',l.initialWeight??0,0,0.001)+
- select('Unité de vente principale','unit',l.goal==='Œufs'?['œuf']:['poulet','kg'],l.unit)+number('Volume restant dans cette unité','units',l.units,0,0.001)+small('En mode poulet, la dernière pesée sert aussi à estimer le prix par kg vif. En mode kg, indiquez directement le poids total vendable prévu.')+
- '<fieldset id="mix" '+(l.goal===mixed?'':'hidden disabled')+'><legend>Deux productions</legend>'+number('Œufs restant à vendre','eggs',l.eggs??0)+field('Part à couvrir par les œufs (%)','share',l.share,'number','required min="0" max="100" step="0.1"')+small('La viande couvre le complément. Définissez cette hypothèse selon votre stratégie de vente.')+'</fieldset>'+
- number('Frais futurs estimés (Ar)','budget',l.budget??0)+small('Incluez les salaires futurs et réduisez ce budget à mesure que les dépenses sont saisies.')+
- number('Majoration souhaitée (%)','markup',l.markup??0,0,0.1)+(l.end?dt('Vendu le','end',l.end)+btn('Réactiver le lot','reopen('+id+')','link'):'')+del('lots',id),v=>{
+ number('Poids à l’arrivée en kg (0 si inconnu)','initialWeight',l.initialWeight??0,0,0.001)+
+
+ number('Majoration souhaitée (%)','markup',l.markup??0,0,0.1)+'</details>'+(l.end?dt('Vendu le','end',l.end)+btn('Réactiver le lot','reopen('+id+')','link'):'')+del('lots',id),v=>{
  if(data.lots.some(x=>x.id!==id&&x.name===v.name))return alert('Nom déjà utilisé.')
  if(v.end&&v.start>v.end||data.ops.some(o=>o.lot==id&&!range(v,o.date))||data.rules.some(r=>r.lot==id&&r.date<v.start)||(l.logs||[]).some(r=>!range(v,r.date)))return alert('Dates incompatibles avec les enregistrements du lot.')
- if(v.unit!=='kg'&&!Number.isInteger(v.units)||v.unit==='poulet'&&v.units>v.count)return alert('Vérifiez le nombre entier à vendre et l’effectif.')
+ if(l.forSale!=null)v.forSale=Math.min(v.count,l.forSale)
  v.age=v.weeks==null&&v.days==null?null:(v.weeks||0)*7+(v.days||0);delete v.weeks;delete v.days
  v.logs=l.logs||[]
  put('lots',id,v)})
 }
-function changeUnit(goal){
- let m=$('#mix');m.disabled=m.hidden=goal!==mixed
- let u=$('select[name=unit]')
- if((u.value==='œuf')!==(goal==='Œufs')){
- u.innerHTML=(goal==='Œufs'?['œuf']:['poulet','kg']).map(x=>'<option>'+x+'</option>').join('');$('input[name=units]').value=''}
-}
-function reopen(id){if(confirm('Reprendre les rappels et le calcul du salaire sans interruption ?'))save(d=>delete d.lots.find(l=>l.id===id).end)}
+
+function reopen(id){if(confirm('Reprendre les rappels de ce lot ?'))save(d=>delete d.lots.find(l=>l.id===id).end)}
 function sell(id){
  let l=lot(id)
  show('Clôturer le lot',small('Arrête tous les rappels et le calcul des charges après cette date. Les ventes déjà saisies restent enregistrées.')+dt('Date de vente','end')+number('Dernière vente à ajouter (0 si déjà saisie)','amount',0),v=>{
  if(v.end<l.start||(l.logs||[]).some(r=>r.date>v.end)||data.ops.some(o=>o.lot==id&&o.date>v.end))return alert('Date incompatible avec les opérations ou l’arrivée.')
  save(d=>{d.lots.find(x=>x.id===id).end=v.end;if(v.amount)d.ops.unshift({id:uid(),lot:String(id),date:v.end,title:'Vente finale',kind:'Vente',amount:v.amount})})})
 }
-function operation(id,sale=false){
+function operation(id,sale=false,chosen){
  if(sale&&!data.lots.length)return alert('Créez un lot pour lui attribuer une vente.')
  let o=data.ops.find(x=>x.id===id)||{}
- show('Opération',select('Catégorie','kind',['Aliment','Achat de volailles','Achat de poussins','Litière','Emballage','Main-d’œuvre ponctuelle','Soins','Transport','Matériel','Eau et énergie','Autre dépense','Vente'],o.kind||(sale?'Vente':'Aliment'))+field('Libellé','title',o.title)+number('Montant total (Ar)','amount',o.amount,1)+dt('Date','date',o.date)+chooseLot(o.lot??(lotFilter||(sale?active()[0]?.id:'')),true)+small('Pour une vente, choisissez un lot. Les salaires sont déjà calculés séparément. Après une vente partielle, modifiez le volume restant dans Mes lots.')+del('ops',id),v=>{
+ show(id?'Modifier':sale?'Vente':'Dépense',select('Catégorie','kind',['Aliment','Salaire','Achat de volailles','Achat de poussins','Litière','Emballage','Main-d’œuvre ponctuelle','Soins','Transport','Matériel','Eau et énergie','Autre dépense','Vente'],o.kind||(sale?'Vente':'Aliment'))+field('Note (facultatif)','title',o.title,'text','')+number('Montant total (Ar)','amount',o.amount,1)+dt('Date','date',o.date)+chooseLot(o.lot??chosen??(lotFilter||((sale||active().length===1)?active()[0]?.id:'')),true)+small('Pour un salaire partagé, choisissez « Charge commune ». Après vente de poulets, corrigez l’effectif et le nombre à vendre.')+del('ops',id),v=>{
  if(!v.lot&&v.kind==='Vente'||v.lot&&!range(lot(v.lot),v.date))return alert('Choisissez un lot présent à cette date.')
- put('ops',id,v)})
-}
-function salary(){
- show('Salaires',small('Total mensuel de tout le personnel en ariary. Chaque nouveau montant prend effet à la date choisie. Utilisez la même date pour corriger un montant.')+
- data.rates.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>line(r.date==='2000-01-01'?'Base':date(r.date),money(r.amount))).join('')+number('Total mensuel (Ar)','amount',rate(day()))+dt('Applicable à partir du','date',day(),'2099-12-31'),v=>save(d=>d.rates=d.rates.filter(r=>r.date!==v.date).concat(v)))
+ v.title=v.title||v.kind;put('ops',id,v)})
 }
 function rule(id){
  if(!active().length&&!id)return alert('Créez d’abord un lot actif dans Mes lots.')
@@ -248,14 +283,14 @@ function rule(id){
  return save(d=>{d.done=d.done.filter(c=>!c.startsWith(id+'-'));Object.assign(d.rules.find(x=>x.id===id),v)})}
  put('rules',id,v)})
 }
-function settings(){show('Réglages',btn('Salaires · '+money(rate(day()))+' / mois','salary()','active')+btn('Transfert et sauvegarde','exchange()','active')+
+function settings(){show('Réglages',btn('Transfert et sauvegarde','exchange()','active')+
  btn(demo?'Quitter la démo':'Explorer la démo','switchDemo()','link')+
  small('Données locales sur cet appareil. Exportez régulièrement le fichier JSON et gardez-le hors de GitHub. Les données de démo disparaissent à la fermeture.')+'<p id="offline" class="muted"></p>')
- if(navigator.serviceWorker?.controller)$('#offline').textContent='Mode hors connexion disponible.'}
+ if(navigator.serviceWorker?.controller){$('#offline').textContent='Version simple 4.1 · Mode hors connexion disponible.';modal.insertAdjacentHTML('beforeend',btn('Vérifier les mises à jour','checkVersion()','link'))}}
 function switchDemo(){
  demo=!demo;data=demo?blank():JSON.parse(raw)||blank()
  if(demo){
- data.lots=[{id:1,name:'Kombo A',breed:'Kombo',start:day(-28),goal:mixed,age:28,initialWeight:0.55,eggs:800,share:60,count:20,units:20,unit:'poulet',budget:210000,markup:15},{id:2,name:'Pondeuses B',breed:'Poule rousse',start:day(-40),goal:'Œufs',age:140,count:35,unit:'œuf',units:2700,budget:750000,markup:10}]
+ data.lots=[{id:1,name:'Kombo A',breed:'Kombo',start:day(-28),goal:mixed,age:28,initialWeight:0.55,count:20,forSale:8,markup:15,logs:[{id:7,date:day(),weight:2,feed:0,dead:0,water:0,laid:0,lost:0,note:''}]},{id:2,name:'Pondeuses B',breed:'Poule rousse',start:day(-40),goal:'Œufs',age:140,count:35,markup:10}]
  data.ops=[{id:3,lot:'1',kind:'Aliment',title:'Aliment croissance',date:day(-3),amount:82500},{id:4,lot:'2',kind:'Vente',title:'Œufs',date:day(-1),amount:65000}]
  data.rules=[{id:5,lot:'1',title:'Pesée du lot',date:day(),every:1,unit:'Semaines',follow:'',delay:0},{id:6,lot:'2',title:'Inventaire des œufs',date:day(1),every:2,unit:'Jours',follow:'',delay:0}]
  }go(0)
@@ -266,8 +301,8 @@ function backup(){download('Mahaliana-'+day()+'-'+new Date().toTimeString().slic
 function valid(d){
  const str=v=>typeof v==='string'&&v.length<=120,dt=v=>str(v)&&/^20\d\d-\d\d-\d\d$/.test(v)&&plus(v,0)===v,n=v=>Number.isFinite(v)&&v>=0&&v<=1e12,integer=v=>n(v)&&Number.isInteger(v)
  return d.version===1&&[d.lots,d.ops,d.rules,d.rates,d.done].every(Array.isArray)&&[d.lots,d.ops,d.rules].every(a=>a.every(x=>integer(x.id)&&x.id>0)&&new Set(a.map(x=>x.id)).size===a.length)&&
- d.lots.every(l=>str(l.name)&&str(l.breed)&&dt(l.start)&&(!l.end||dt(l.end)&&l.end>=l.start)&&['Viande','Œufs',mixed].includes(l.goal)&&(l.age==null||integer(l.age))&&(l.initialWeight==null||n(l.initialWeight))&&(l.goal!==mixed||(integer(l.eggs)&&n(l.share)&&l.share<=100&&l.unit!=='œuf'))&&
- (l.logs===undefined||Array.isArray(l.logs)&&l.logs.every(r=>integer(r.id)&&dt(r.date)&&range(l,r.date)&&n(r.weight)&&n(r.feed)&&n(r.water)&&integer(r.dead)&&integer(r.laid)&&integer(r.lost)&&r.lost<=r.laid&&str(r.note)&&integer(r.adjusted??0)))&&['kg','poulet','œuf'].includes(l.unit)&&integer(l.count)&&[l.units,l.budget,l.markup].every(n))&&
+ d.lots.every(l=>str(l.name)&&str(l.breed)&&dt(l.start)&&(!l.end||dt(l.end)&&l.end>=l.start)&&['Viande','Œufs',mixed].includes(l.goal)&&(l.age==null||integer(l.age))&&(l.initialWeight==null||n(l.initialWeight))&&(l.forSale==null||integer(l.forSale))&&
+ (l.logs===undefined||Array.isArray(l.logs)&&l.logs.every(r=>integer(r.id)&&dt(r.date)&&range(l,r.date)&&n(r.weight)&&n(r.feed)&&n(r.water)&&integer(r.dead)&&integer(r.laid)&&integer(r.lost)&&r.lost<=r.laid&&str(r.note)&&integer(r.adjusted??0)))&&integer(l.count)&&n(l.markup))&&
  d.ops.every(o=>str(o.title)&&str(o.kind)&&dt(o.date)&&n(o.amount)&&(o.lot===''||d.lots.some(l=>l.id==o.lot&&range(l,o.date))))&&
  d.rules.every(r=>str(r.title)&&str(r.follow)&&dt(r.date)&&integer(r.every)&&r.every<=999&&integer(r.delay)&&r.delay<=3650&&['Jours','Semaines','Mois'].includes(r.unit)&&d.lots.some(l=>l.id==r.lot))&&
  d.rates.length&&d.rates.every(x=>dt(x.date)&&n(x.amount))&&d.done.every(str)
@@ -308,7 +343,7 @@ async function restore(file){
  if(!file)return
  try{applyTransfer(JSON.parse(await file.text()))}catch(e){alert('Import impossible. Vérifiez le fichier et l’espace de stockage disponible.')}
 }
-function csv(){let rows=[['Date','Lot','Catégorie','Libellé','Montant Ar (hors salaires)'],...data.ops.map(o=>[o.date,lot(o.lot)?.name||'Commun',o.kind,o.title,o.amount])]
+function csv(){let rows=[['Date','Lot','Catégorie','Libellé','Montant Ar'],...data.ops.map(o=>[o.date,lot(o.lot)?.name||'Commun',o.kind,o.title,o.amount])]
  download('operations.csv','\uFEFF'+rows.map(row=>row.map(x=>'"'+String(x).replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv')}
 function calendar(){
  let a=agenda(plus(day(),12,'Mois'),day()).filter(t=>!t.done)
@@ -322,3 +357,18 @@ render()
 setInterval(()=>{if(clock!==day()){clock=day();render()}},30000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!modal.open)render()})
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>console.warn('Mode hors ligne indisponible'))
+
+async function checkVersion(){
+ try{
+ let reg=await navigator.serviceWorker.getRegistration()
+ if(!reg)return alert('Ouvrez le site GitHub Pages en ligne.')
+ await reg.update()
+ let worker=reg.installing||reg.waiting
+ if(!worker)return alert('Aucune nouvelle version détectée. Si vous venez de publier, attendez quelques minutes puis rouvrez l’application.')
+ const check=()=>{
+ if(worker.state==='activated')location.reload()
+ if(worker.state==='redundant')alert('Mise à jour non installée. Réessayez en ligne.')
+ }
+ worker.addEventListener('statechange',check);check()
+ }catch{alert('Vérification impossible. Vérifiez la connexion.')}
+}
