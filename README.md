@@ -83,3 +83,4 @@ L’import est une copie indépendante. Supprimez uniquement le calendrier dédi
 ### Âge et poids
 
 Dans Mes lots, saisissez les semaines complètes et les jours supplémentaires à l’arrivée. Laissez les deux champs vides si l’âge est inconnu. Si vos poulets avaient quatre semaines à leur arrivée il y a 28 jours, l’âge affiché est de huit semaines. Pour un lot déjà présent, utilisez sa date d’arrivée réelle. Le calcul d’âge s’arrête le jour de la vente.
+Mahaliana Avicole - Version 5.0
